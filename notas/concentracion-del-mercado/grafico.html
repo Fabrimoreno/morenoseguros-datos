@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<!--
+  Plantilla del gráfico de rankings (bump chart) del análisis a01.
+  La escribe la IA; el cuaderno la completa: pega los datos en JSON donde dice «const DATOS»
+  y guarda el resultado en graficos/ranking-top30.html.
+  Forma: gráfico de rankings de FlowingData que eligió el usuario.
+  Colores y letra: Manual de marca Moreno v2 (grises fríos de base, petróleo solo para destacar, Montserrat).
+  Paso 9 (2026-12-13): al cambiar entre «Con ART» y «Sin ART» nada se corre de lugar.
+  Los textos de las dos vistas ocupan el mismo lugar, el eje tiene siempre todos los ejercicios
+  y las líneas se deslizan de un puesto al otro.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ranking del mercado asegurador</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<style>
+  /* Paleta del manual de marca */
+  :root {
+    --carbon:   #1F2326;   /* textos, lo más importante */
+    --grafito:  #3A3F44;   /* textos secundarios */
+    --acero:    #6B7178;   /* notas, bajada, ejes */
+    --niebla:   #B8BDC2;   /* líneas, separadores */
+    --perla:    #F2F3F4;   /* fondos claros */
+    --blanco:   #FFFFFF;   /* fondo */
+    --petroleo: #3E6B73;   /* acento: solo lo destacado (techo: 10 % de la pieza) */
+  }
+  body { margin: 0; background: var(--blanco); color: var(--carbon); font-family: Montserrat, Arial, sans-serif; }
+  .grafico { max-width: 1040px; margin: 0 auto; padding: 24px 16px 32px; }
+  h1 { font-weight: 300; font-size: 38px; line-height: 1.15; letter-spacing: -0.5px; margin: 0 0 10px; max-width: 780px; }
+  .bajada { font-size: 16px; line-height: 1.6; color: var(--grafito); margin: 0 0 6px; max-width: 780px; }
+  .ayuda { font-size: 12px; color: var(--acero); margin: 0 0 14px; }
+  /* Textos de las dos vistas, uno encima del otro en la misma celda: el bloque toma el alto
+     del más largo y no cambia al apretar el botón. La vista que no se ve queda oculta pero ocupa su lugar. */
+  .apiladas { display: grid; }
+  .apiladas > * { grid-area: 1 / 1; }
+  .apiladas > .oculta { visibility: hidden; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; font-variant-numeric: tabular-nums; }
+  .eje text, .eje { font-size: 12px; fill: var(--acero); }
+  .encabezado { font-size: 12px; font-weight: 500; letter-spacing: 1px; fill: var(--acero); }
+  .nombre { font-size: 12.5px; font-weight: 500; cursor: pointer; }
+  .nota-linea { font-size: 11px; font-style: italic; fill: var(--acero); }
+  .serie { cursor: pointer; }
+  .serie circle { pointer-events: none; }
+  .serie path.trazo { fill: none; stroke-width: 1.2; }   /* finas, para que la destacada resalte */
+  .serie path.zona { fill: none; stroke: transparent; stroke-width: 14; }   /* zona invisible para pasar el mouse sin apuntar justo */
+  .destacada path.trazo { stroke: var(--petroleo) !important; stroke-width: 4.4; }  /* bien más gruesa que las demás, que no cambian */
+  .destacada circle { fill: var(--petroleo) !important; stroke: var(--petroleo) !important; r: 4.6px; }
+  /* Nombre destacado: Bold 700 (el manual llega a SemiBold 600; el 700 lo pidió el usuario) y un poco más grande */
+  .destacada text.nombre { fill: var(--petroleo) !important; font-weight: 700; font-size: 13.5px; }
+  .pct { display: none; font-size: 11.5px; font-weight: 700; fill: var(--petroleo);
+         paint-order: stroke; stroke: var(--blanco); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+  .destacada .pct { display: block; }
+  .notas { font-size: 12px; color: var(--acero); line-height: 1.5; max-width: 820px; margin-top: 10px; }
+  .notas p { margin: 4px 0; }
+  /* Botón «Con ART / Sin ART»: dos opciones pegadas; la elegida en petróleo (el manual lo admite para botones) */
+  .selector { display: inline-flex; border: 1px solid var(--niebla); border-radius: 999px; padding: 3px; margin: 4px 0 14px; }
+  .selector button { font-family: Montserrat, Arial, sans-serif; font-size: 13px; font-weight: 500; letter-spacing: 0.3px;
+                     border: 0; background: transparent; color: var(--grafito); padding: 7px 18px; border-radius: 999px; cursor: pointer; }
+  .selector button.activo { background: var(--petroleo); color: var(--blanco); }
+  .selector button:focus-visible { outline: 2px solid var(--petroleo); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="grafico">
+  <h1 id="titulo"></h1>
+  <div class="apiladas" id="bajadas"></div>
+  <div class="selector" id="selector" role="group" aria-label="Mercado con o sin ART"></div>
+  <p class="ayuda">Pasá el mouse por una línea o un nombre para ver la participación de esa aseguradora en cada ejercicio.</p>
+  <div id="lienzo"></div>
+  <div class="notas apiladas" id="notas"></div>
+</div>
+
+<script>
+const DATOS = {"titulo": "Cambios en el ranking de aseguradoras", "top": 30, "vista_inicial": "con", "vistas": {"con": {"boton": "Con ART", "bajada": "Ranking de cada aseguradora según sus primas, ejercicios 2019/2020 a 2025/2026 (julio a junio). Las 30 primeras pasaron de juntar el 77,3 % al 80,8 % del mercado: es decir que para llegar al 80 % antes hacían falta 34 aseguradoras y ahora alcanza con 29.", "ejercicios": ["2019/2020", "2020/2021", "2021/2022", "2022/2023", "2023/2024", "2024/2025", "2025/2026"], "series": [{"cia_id": 726, "nombre": "FED. PATRONAL", "final": 1, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 1, "participacion": 7.345, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 1, "participacion": 7.463, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 1, "participacion": 8.17, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 1, "participacion": 8.271, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 1, "participacion": 8.28, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 1, "participacion": 9.877, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 1, "participacion": 9.603, "ajuste": false}]}, {"cia_id": 224, "nombre": "SANCOR", "final": 2, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 2, "participacion": 5.907, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 2, "participacion": 5.972, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 2, "participacion": 6.155, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 2, "participacion": 6.769, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 2, "participacion": 7.019, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 2, "participacion": 6.695, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 2, "participacion": 7.039, "ajuste": false}]}, {"cia_id": 626, "nombre": "PREVENCIÓN ART", "final": 3, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 3, "participacion": 5.208, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 3, "participacion": 4.788, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 4, "participacion": 4.797, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 4, "participacion": 4.903, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 4, "participacion": 4.799, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 3, "participacion": 5.301, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 3, "participacion": 5.676, "ajuste": false}]}, {"cia_id": 501, "nombre": "CAJA GENERALES", "final": 4, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 4, "participacion": 4.88, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 4, "participacion": 4.72, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 3, "participacion": 4.999, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 3, "participacion": 5.093, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 3, "participacion": 5.234, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 4, "participacion": 5.28, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 4, "participacion": 5.054, "ajuste": false}]}, {"cia_id": 621, "nombre": "PROVINCIA ART", "final": 5, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 5, "participacion": 4.689, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 5, "participacion": 4.16, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 5, "participacion": 4.366, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 5, "participacion": 4.554, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 5, "participacion": 4.317, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 5, "participacion": 4.318, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 5, "participacion": 4.361, "ajuste": false}]}, {"cia_id": 317, "nombre": "SEGUNDA", "final": 7, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 6, "participacion": 3.44, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 6, "participacion": 3.878, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 6, "participacion": 3.993, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 6, "participacion": 3.702, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 6, "participacion": 4.187, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 7, "participacion": 3.527, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 7, "participacion": 3.594, "ajuste": false}]}, {"cia_id": 515, "nombre": "NACIÓN", "final": 11, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 7, "participacion": 3.372, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 9, "participacion": 3.25, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 9, "participacion": 3.16, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 9, "participacion": 3.25, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 9, "participacion": 3.047, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 11, "participacion": 2.575, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 11, "participacion": 2.865, "ajuste": false}]}, {"cia_id": 192, "nombre": "SAN CRISTÓBAL MUTUAL", "final": 6, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 8, "participacion": 3.199, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 7, "participacion": 3.506, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 7, "participacion": 3.802, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 8, "participacion": 3.535, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 8, "participacion": 3.49, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 6, "participacion": 3.984, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 6, "participacion": 4.163, "ajuste": false}]}, {"cia_id": 222, "nombre": "BERNARDINO RIVADAVIA", "final": 10, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 9, "participacion": 3.137, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 8, "participacion": 3.494, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 8, "participacion": 3.303, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 7, "participacion": 3.614, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 7, "participacion": 3.544, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 8, "participacion": 3.41, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 10, "participacion": 3.162, "ajuste": false}]}, {"cia_id": 616, "nombre": "EXPERTA ART", "final": 12, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 10, "participacion": 2.75, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 12, "participacion": 2.47, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 12, "participacion": 2.409, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 13, "participacion": 2.373, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 14, "participacion": 2.262, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 14, "participacion": 2.464, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 12, "participacion": 2.716, "ajuste": false}]}, {"cia_id": 619, "nombre": "GALENO ART", "final": null, "nota": "dada de baja (2025-12)", "valores": [{"ejercicio": "2019/2020", "puesto": 11, "participacion": 2.735, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 15, "participacion": 2.294, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 14, "participacion": 2.185, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 15, "participacion": 2.235, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 17, "participacion": 1.982, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 18, "participacion": 1.612, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": null, "participacion": null, "ajuste": false}]}, {"cia_id": 36, "nombre": "ALLIANZ", "final": 14, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 12, "participacion": 2.627, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 11, "participacion": 2.654, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 13, "participacion": 2.314, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 12, "participacion": 2.49, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 11, "participacion": 2.99, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 12, "participacion": 2.574, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 14, "participacion": 2.465, "ajuste": false}]}, {"cia_id": 116, "nombre": "MERCANTIL ANDINA", "final": 8, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 13, "participacion": 2.498, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 10, "participacion": 2.881, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 10, "participacion": 3.057, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 10, "participacion": 2.92, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 10, "participacion": 3.035, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 9, "participacion": 3.381, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 8, "participacion": 3.536, "ajuste": false}]}, {"cia_id": 499, "nombre": "PROVINCIA", "final": 13, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 14, "participacion": 2.395, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 13, "participacion": 2.43, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 11, "participacion": 2.56, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 11, "participacion": 2.688, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 13, "participacion": 2.621, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 10, "participacion": 2.603, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 13, "participacion": 2.588, "ajuste": false}]}, {"cia_id": 228, "nombre": "ZURICH", "final": 9, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 15, "participacion": 2.32, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 14, "participacion": 2.31, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 15, "participacion": 2.175, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 14, "participacion": 2.242, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 12, "participacion": 2.622, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 13, "participacion": 2.523, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 9, "participacion": 3.281, "ajuste": false}]}, {"cia_id": 620, "nombre": "ASOCIART ART", "final": 15, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 16, "participacion": 2.181, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 18, "participacion": 1.981, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 17, "participacion": 2.013, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 16, "participacion": 2.092, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 15, "participacion": 2.032, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 15, "participacion": 2.234, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 15, "participacion": 2.465, "ajuste": false}]}, {"cia_id": 25, "nombre": "GALICIA S.A.", "final": 19, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 17, "participacion": 2.168, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 16, "participacion": 2.137, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 16, "participacion": 2.043, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 17, "participacion": 2.069, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 18, "participacion": 1.947, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 19, "participacion": 1.602, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 19, "participacion": 1.666, "ajuste": false}]}, {"cia_id": 618, "nombre": "SEGUNDA ART", "final": 16, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 18, "participacion": 2.158, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 17, "participacion": 2.021, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 18, "participacion": 1.975, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 18, "participacion": 1.98, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 19, "participacion": 1.913, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 16, "participacion": 2.048, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 16, "participacion": 2.07, "ajuste": false}]}, {"cia_id": 244, "nombre": "MERIDIONAL", "final": 20, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 19, "participacion": 1.716, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 19, "participacion": 1.889, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 19, "participacion": 1.677, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 19, "participacion": 1.721, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 16, "participacion": 1.998, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 17, "participacion": 1.75, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 20, "participacion": 1.658, "ajuste": false}]}, {"cia_id": 605, "nombre": "SWISS MEDICAL ART", "final": 18, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 20, "participacion": 1.713, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 22, "participacion": 1.51, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 21, "participacion": 1.407, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 22, "participacion": 1.321, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 22, "participacion": 1.32, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 20, "participacion": 1.531, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 18, "participacion": 1.696, "ajuste": false}]}, {"cia_id": 39, "nombre": "ZURICH ASEGURADORA", "final": null, "nota": "dada de baja (2025-12)", "valores": [{"ejercicio": "2019/2020", "puesto": 21, "participacion": 1.648, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 23, "participacion": 1.475, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 24, "participacion": 1.174, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 24, "participacion": 1.141, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 23, "participacion": 1.286, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 26, "participacion": 0.987, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": null, "participacion": null, "ajuste": false}]}, {"cia_id": 213, "nombre": "MAPFRE", "final": 22, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 22, "participacion": 1.566, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 20, "participacion": 1.662, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 20, "participacion": 1.505, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 21, "participacion": 1.417, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 20, "participacion": 1.59, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 23, "participacion": 1.263, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 22, "participacion": 1.333, "ajuste": false}]}, {"cia_id": 541, "nombre": "ZURICH INTERNATIONAL LIFE", "final": 21, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 23, "participacion": 1.298, "ajuste": true}, {"ejercicio": "2020/2021", "puesto": 21, "participacion": 1.544, "ajuste": true}, {"ejercicio": "2021/2022", "puesto": 22, "participacion": 1.327, "ajuste": true}, {"ejercicio": "2022/2023", "puesto": 23, "participacion": 1.221, "ajuste": true}, {"ejercicio": "2023/2024", "puesto": 21, "participacion": 1.374, "ajuste": true}, {"ejercicio": "2024/2025", "puesto": 22, "participacion": 1.349, "ajuste": true}, {"ejercicio": "2025/2026", "puesto": 21, "participacion": 1.364, "ajuste": true}]}, {"cia_id": 275, "nombre": "CHUBB SEGUROS", "final": 28, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 24, "participacion": 1.158, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 24, "participacion": 1.038, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 27, "participacion": 0.899, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 28, "participacion": 0.843, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 26, "participacion": 0.96, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 31, "participacion": 0.788, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 28, "participacion": 0.777, "ajuste": false}]}, {"cia_id": 293, "nombre": "ORBIS", "final": null, "nota": "revocada (2025-03)", "valores": [{"ejercicio": "2019/2020", "puesto": 25, "participacion": 0.985, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 27, "participacion": 0.913, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 26, "participacion": 0.94, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 29, "participacion": 0.796, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 35, "participacion": 0.636, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": null, "participacion": null, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": null, "participacion": null, "ajuste": false}]}, {"cia_id": 589, "nombre": "GALICIA SAU", "final": 24, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 26, "participacion": 0.898, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 25, "participacion": 1.019, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 25, "participacion": 0.995, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 26, "participacion": 0.939, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 28, "participacion": 0.878, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 25, "participacion": 1.008, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 24, "participacion": 0.872, "ajuste": false}]}, {"cia_id": 251, "nombre": "LIFE", "final": 17, "nota": "absorbió a Life Insurtech y a Life Group", "valores": [{"ejercicio": "2019/2020", "puesto": 27, "participacion": 0.837, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 29, "participacion": 0.843, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 29, "participacion": 0.799, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 25, "participacion": 1.096, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 25, "participacion": 0.977, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 21, "participacion": 1.512, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 17, "participacion": 1.731, "ajuste": false}]}, {"cia_id": 694, "nombre": "LIFE GROUP", "final": null, "nota": "absorbida por Life (2025-06)", "valores": [{"ejercicio": "2019/2020", "puesto": 28, "participacion": 0.826, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 30, "participacion": 0.835, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 31, "participacion": 0.726, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 32, "participacion": 0.7, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 33, "participacion": 0.664, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": null, "participacion": null, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": null, "participacion": null, "ajuste": false}]}, {"cia_id": 360, "nombre": "RÍO URUGUAY", "final": 26, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 29, "participacion": 0.81, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 26, "participacion": 0.996, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 23, "participacion": 1.254, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 20, "participacion": 1.438, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 24, "participacion": 1.202, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 24, "participacion": 1.048, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 26, "participacion": 0.842, "ajuste": false}]}, {"cia_id": 2, "nombre": "SMG", "final": 27, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 30, "participacion": 0.798, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 28, "participacion": 0.881, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 28, "participacion": 0.857, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 27, "participacion": 0.88, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 27, "participacion": 0.934, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 30, "participacion": 0.814, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 27, "participacion": 0.825, "ajuste": false}]}, {"cia_id": 692, "nombre": "ZURICH SANTANDER", "final": 25, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 33, "participacion": 0.697, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 31, "participacion": 0.774, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 30, "participacion": 0.74, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 33, "participacion": 0.687, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 30, "participacion": 0.81, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 28, "participacion": 0.875, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 25, "participacion": 0.856, "ajuste": false}]}, {"cia_id": 79, "nombre": "HOLANDO SUDAMERICANA", "final": 29, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 32, "participacion": 0.722, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 32, "participacion": 0.765, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 32, "participacion": 0.716, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 30, "participacion": 0.726, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 29, "participacion": 0.818, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 29, "participacion": 0.874, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 29, "participacion": 0.745, "ajuste": false}]}, {"cia_id": 402, "nombre": "TRIUNFO", "final": 23, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 41, "participacion": 0.53, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 41, "participacion": 0.523, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 41, "participacion": 0.53, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 45, "participacion": 0.46, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 37, "participacion": 0.574, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 27, "participacion": 0.969, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 23, "participacion": 1.042, "ajuste": false}]}, {"cia_id": 812, "nombre": "ATM", "final": 30, "nota": null, "valores": [{"ejercicio": "2019/2020", "puesto": 57, "participacion": 0.288, "ajuste": false}, {"ejercicio": "2020/2021", "puesto": 62, "participacion": 0.263, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 54, "participacion": 0.32, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 43, "participacion": 0.479, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 40, "participacion": 0.468, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 36, "participacion": 0.561, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 30, "participacion": 0.716, "ajuste": false}]}], "notas": ["Fuente: Superintendencia de Seguros de la Nación (SSN), Boletín Estadístico de producción, total de primas por aseguradora al cierre de junio de cada ejercicio.", "Por aseguradora, no por grupo económico: dos aseguradoras del mismo grupo cuentan por separado. Incluye las aseguradoras de riesgos del trabajo (ART).", "* COFACE, STARR y Zurich International Life cierran su ejercicio en diciembre: se armaron sus 12 meses de julio a junio (aproximado); en 2019/2020, estimado como el doble del primer semestre de 2020."]}, "sin": {"boton": "Sin ART", "bajada": "Ranking de cada aseguradora según sus primas sin el ramo Riesgos del Trabajo, ejercicios 2020/2021 a 2025/2026 (julio a junio). Las 30 primeras pasaron de juntar el 78,8 % al 83,1 % del mercado: es decir que para llegar al 80 % antes hacían falta 32 aseguradoras y ahora alcanza con 26.", "ejercicios": ["2020/2021", "2021/2022", "2022/2023", "2023/2024", "2024/2025", "2025/2026"], "series": [{"cia_id": 726, "nombre": "FED. PATRONAL", "final": 1, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 1, "participacion": 7.84, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 1, "participacion": 8.79, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 1, "participacion": 8.864, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 2, "participacion": 8.747, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 1, "participacion": 10.918, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 1, "participacion": 10.346, "ajuste": false}]}, {"cia_id": 224, "nombre": "SANCOR", "final": 2, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 2, "participacion": 7.71, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 2, "participacion": 7.915, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 2, "participacion": 8.753, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 1, "participacion": 9.004, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 2, "participacion": 8.783, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 2, "participacion": 9.268, "ajuste": false}]}, {"cia_id": 501, "nombre": "CAJA GENERALES", "final": 3, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 3, "participacion": 6.094, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 3, "participacion": 6.429, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 3, "participacion": 6.586, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 3, "participacion": 6.715, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 3, "participacion": 6.927, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 3, "participacion": 6.653, "ajuste": false}]}, {"cia_id": 317, "nombre": "SEGUNDA", "final": 5, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 4, "participacion": 5.006, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 4, "participacion": 5.135, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 4, "participacion": 4.787, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 4, "participacion": 5.371, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 5, "participacion": 4.627, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 5, "participacion": 4.731, "ajuste": false}]}, {"cia_id": 192, "nombre": "SAN CRISTÓBAL MUTUAL", "final": 4, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 5, "participacion": 4.527, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 5, "participacion": 4.889, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 6, "participacion": 4.571, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 6, "participacion": 4.477, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 4, "participacion": 5.226, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 4, "participacion": 5.481, "ajuste": false}]}, {"cia_id": 222, "nombre": "BERNARDINO RIVADAVIA", "final": 8, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 6, "participacion": 4.511, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 6, "participacion": 4.247, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 5, "participacion": 4.673, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 5, "participacion": 4.547, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 6, "participacion": 4.473, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 8, "participacion": 4.163, "ajuste": false}]}, {"cia_id": 515, "nombre": "NACIÓN", "final": 9, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 7, "participacion": 4.196, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 7, "participacion": 4.064, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 7, "participacion": 4.203, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 7, "participacion": 3.908, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 9, "participacion": 3.378, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 9, "participacion": 3.772, "ajuste": false}]}, {"cia_id": 116, "nombre": "MERCANTIL ANDINA", "final": 6, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 8, "participacion": 3.719, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 8, "participacion": 3.932, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 8, "participacion": 3.776, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 8, "participacion": 3.894, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 7, "participacion": 4.436, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 6, "participacion": 4.655, "ajuste": false}]}, {"cia_id": 36, "nombre": "ALLIANZ", "final": 11, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 9, "participacion": 3.427, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 10, "participacion": 2.975, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 10, "participacion": 3.219, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 9, "participacion": 3.835, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 10, "participacion": 3.377, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 11, "participacion": 3.245, "ajuste": false}]}, {"cia_id": 499, "nombre": "PROVINCIA", "final": 10, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 10, "participacion": 3.137, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 9, "participacion": 3.293, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 9, "participacion": 3.476, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 11, "participacion": 3.363, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 8, "participacion": 3.415, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 10, "participacion": 3.408, "ajuste": false}]}, {"cia_id": 228, "nombre": "ZURICH", "final": 7, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 11, "participacion": 2.982, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 11, "participacion": 2.797, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 11, "participacion": 2.899, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 10, "participacion": 3.364, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 11, "participacion": 3.311, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 7, "participacion": 4.319, "ajuste": false}]}, {"cia_id": 25, "nombre": "GALICIA S.A.", "final": 13, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 12, "participacion": 2.759, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 12, "participacion": 2.628, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 12, "participacion": 2.675, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 13, "participacion": 2.498, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 13, "participacion": 2.102, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 13, "participacion": 2.193, "ajuste": false}]}, {"cia_id": 244, "nombre": "MERIDIONAL", "final": 14, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 13, "participacion": 2.439, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 13, "participacion": 2.157, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 13, "participacion": 2.226, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 12, "participacion": 2.563, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 12, "participacion": 2.296, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 14, "participacion": 2.183, "ajuste": false}]}, {"cia_id": 213, "nombre": "MAPFRE", "final": 16, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 14, "participacion": 2.146, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 14, "participacion": 1.936, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 15, "participacion": 1.832, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 14, "participacion": 2.04, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 16, "participacion": 1.657, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 16, "participacion": 1.755, "ajuste": false}]}, {"cia_id": 541, "nombre": "ZURICH INTERNATIONAL LIFE", "final": 15, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 15, "participacion": 1.993, "ajuste": true}, {"ejercicio": "2021/2022", "puesto": 15, "participacion": 1.707, "ajuste": true}, {"ejercicio": "2022/2023", "puesto": 16, "participacion": 1.579, "ajuste": true}, {"ejercicio": "2023/2024", "puesto": 15, "participacion": 1.763, "ajuste": true}, {"ejercicio": "2024/2025", "puesto": 15, "participacion": 1.77, "ajuste": true}, {"ejercicio": "2025/2026", "puesto": 15, "participacion": 1.796, "ajuste": true}]}, {"cia_id": 39, "nombre": "ZURICH ASEGURADORA", "final": null, "nota": "dada de baja (2025-12)", "valores": [{"ejercicio": "2020/2021", "puesto": 16, "participacion": 1.905, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 17, "participacion": 1.509, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 17, "participacion": 1.475, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 16, "participacion": 1.65, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 19, "participacion": 1.295, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": null, "participacion": null, "ajuste": false}]}, {"cia_id": 275, "nombre": "CHUBB SEGUROS", "final": 22, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 17, "participacion": 1.341, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 20, "participacion": 1.156, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 21, "participacion": 1.089, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 19, "participacion": 1.231, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 23, "participacion": 1.034, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 22, "participacion": 1.023, "ajuste": false}]}, {"cia_id": 589, "nombre": "GALICIA SAU", "final": 18, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 18, "participacion": 1.315, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 18, "participacion": 1.28, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 19, "participacion": 1.214, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 21, "participacion": 1.127, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 18, "participacion": 1.323, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 18, "participacion": 1.148, "ajuste": false}]}, {"cia_id": 360, "nombre": "RÍO URUGUAY", "final": 20, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 19, "participacion": 1.286, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 16, "participacion": 1.613, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 14, "participacion": 1.86, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 17, "participacion": 1.542, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 17, "participacion": 1.374, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 20, "participacion": 1.109, "ajuste": false}]}, {"cia_id": 293, "nombre": "ORBIS", "final": null, "nota": "revocada (2025-03)", "valores": [{"ejercicio": "2020/2021", "puesto": 20, "participacion": 1.179, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 19, "participacion": 1.209, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 22, "participacion": 1.029, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 28, "participacion": 0.815, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": null, "participacion": null, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": null, "participacion": null, "ajuste": false}]}, {"cia_id": 2, "nombre": "SMG", "final": 21, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 21, "participacion": 1.138, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 21, "participacion": 1.102, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 20, "participacion": 1.138, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 20, "participacion": 1.199, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 22, "participacion": 1.067, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 21, "participacion": 1.086, "ajuste": false}]}, {"cia_id": 251, "nombre": "LIFE", "final": 12, "nota": "absorbió a Life Insurtech y a Life Group", "valores": [{"ejercicio": "2020/2021", "puesto": 22, "participacion": 1.089, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 22, "participacion": 1.027, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 18, "participacion": 1.418, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 18, "participacion": 1.253, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 14, "participacion": 1.984, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 12, "participacion": 2.279, "ajuste": false}]}, {"cia_id": 694, "nombre": "LIFE GROUP", "final": null, "nota": "absorbida por Life (2025-06)", "valores": [{"ejercicio": "2020/2021", "puesto": 23, "participacion": 1.078, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 24, "participacion": 0.934, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 24, "participacion": 0.905, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 26, "participacion": 0.851, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": null, "participacion": null, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": null, "participacion": null, "ajuste": false}]}, {"cia_id": 692, "nombre": "ZURICH SANTANDER", "final": 19, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 24, "participacion": 0.999, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 23, "participacion": 0.952, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 25, "participacion": 0.888, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 22, "participacion": 1.039, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 21, "participacion": 1.148, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 19, "participacion": 1.128, "ajuste": false}]}, {"cia_id": 419, "nombre": "ESTRELLA RETIRO", "final": 30, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 25, "participacion": 0.908, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 25, "participacion": 0.911, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 28, "participacion": 0.822, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 27, "participacion": 0.821, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 26, "participacion": 0.759, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 30, "participacion": 0.624, "ajuste": false}]}, {"cia_id": 396, "nombre": "BBVA SEGUROS", "final": 28, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 26, "participacion": 0.877, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 29, "participacion": 0.776, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 30, "participacion": 0.724, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 38, "participacion": 0.455, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 34, "participacion": 0.589, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 28, "participacion": 0.656, "ajuste": false}]}, {"cia_id": 79, "nombre": "HOLANDO SUDAMERICANA", "final": 24, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 27, "participacion": 0.875, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 27, "participacion": 0.823, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 27, "participacion": 0.836, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 24, "participacion": 0.949, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 24, "participacion": 1.031, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 24, "participacion": 0.836, "ajuste": false}]}, {"cia_id": 196, "nombre": "COOP. MUTUAL PATRONAL", "final": 25, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 28, "participacion": 0.86, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 26, "participacion": 0.851, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 23, "participacion": 0.917, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 23, "participacion": 1.017, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 25, "participacion": 0.856, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 25, "participacion": 0.785, "ajuste": false}]}, {"cia_id": 335, "nombre": "BARBUSS", "final": null, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 29, "participacion": 0.754, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 28, "participacion": 0.8, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 26, "participacion": 0.862, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 25, "participacion": 0.863, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 30, "participacion": 0.673, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 31, "participacion": 0.578, "ajuste": false}]}, {"cia_id": 121, "nombre": "BERKLEY", "final": 29, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 30, "participacion": 0.731, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 30, "participacion": 0.766, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 29, "participacion": 0.788, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 29, "participacion": 0.763, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 29, "participacion": 0.706, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 29, "participacion": 0.654, "ajuste": false}]}, {"cia_id": 402, "nombre": "TRIUNFO", "final": 17, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 33, "participacion": 0.675, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 33, "participacion": 0.681, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 37, "participacion": 0.594, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 30, "participacion": 0.736, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 20, "participacion": 1.271, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 17, "participacion": 1.372, "ajuste": false}]}, {"cia_id": 141, "nombre": "NORTE", "final": 26, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 31, "participacion": 0.727, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 34, "participacion": 0.679, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 31, "participacion": 0.722, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 31, "participacion": 0.711, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 27, "participacion": 0.744, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 26, "participacion": 0.778, "ajuste": false}]}, {"cia_id": 812, "nombre": "ATM", "final": 23, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 50, "participacion": 0.339, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 44, "participacion": 0.412, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 35, "participacion": 0.62, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 32, "participacion": 0.6, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 28, "participacion": 0.735, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 23, "participacion": 0.943, "ajuste": false}]}, {"cia_id": 879, "nombre": "QUALIA", "final": 27, "nota": null, "valores": [{"ejercicio": "2020/2021", "puesto": 36, "participacion": 0.576, "ajuste": false}, {"ejercicio": "2021/2022", "puesto": 36, "participacion": 0.599, "ajuste": false}, {"ejercicio": "2022/2023", "puesto": 34, "participacion": 0.638, "ajuste": false}, {"ejercicio": "2023/2024", "puesto": 33, "participacion": 0.591, "ajuste": false}, {"ejercicio": "2024/2025", "puesto": 31, "participacion": 0.67, "ajuste": false}, {"ejercicio": "2025/2026", "puesto": 27, "participacion": 0.755, "ajuste": false}]}], "notas": ["Fuente: Superintendencia de Seguros de la Nación (SSN), Boletín Estadístico de producción, total de primas por aseguradora al cierre de junio de cada ejercicio.", "Sin ART: a cada aseguradora se le resta lo que vende en Riesgos del Trabajo; las ART que solo venden ese ramo no aparecen. Desde 2020/2021: en 2019/2020 los ramos de cada aseguradora no son confiables.", "Por aseguradora, no por grupo económico: dos aseguradoras del mismo grupo cuentan por separado.", "* COFACE, STARR y Zurich International Life cierran su ejercicio en diciembre: se armaron sus 12 meses de julio a junio (aproximado); en 2019/2020, estimado como el doble del primer semestre de 2020."]}}};
+
+// Dentro del recuadro de la nota, el gráfico no muestra su propia barra de desplazamiento: el recuadro ya toma su alto.
+// Si la barra aparece y desaparece, el ancho cambia y el gráfico entero se agranda o se achica.
+// Abierto solo (pantalla completa), la barra queda como siempre.
+if (window.parent !== window) document.documentElement.style.overflow = "hidden";
+
+// Se dibuja cuando la letra ya cargó, para medir bien el largo de los nombres
+document.fonts.ready.then(function () {
+  const TOP = DATOS.top;                       // 30
+  const filaFuera = TOP + 2;                   // dónde se dibuja «fuera del top 30»
+  const corto = e => e.slice(0, 5) + e.slice(7);   // "2019/2020" -> "2019/20"
+  // Cuánto tarda el deslizamiento al cambiar de vista. Si la compu pide menos movimiento, no se anima.
+  const DURACION = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 750;
+
+  const claves = Object.keys(DATOS.vistas);
+  // Todos los ejercicios de todas las vistas: el eje es el mismo en las dos, para que las columnas no se corran
+  const todos = Array.from(new Set(claves.flatMap(k => DATOS.vistas[k].ejercicios))).sort();
+
+  d3.select("#titulo").text(DATOS.titulo);
+
+  // La bajada y las notas de cada vista, apiladas en el mismo lugar (se muestra la de la vista elegida)
+  const bajadas = d3.select("#bajadas").selectAll("p").data(claves).join("p")
+    .attr("class", "bajada").text(k => DATOS.vistas[k].bajada);
+  const notas = d3.select("#notas").selectAll("div").data(claves).join("div");
+  notas.selectAll("p").data(k => DATOS.vistas[k].notas).join("p").text(d => d);
+
+  // Botón «Con ART / Sin ART»: cada opción pasa el gráfico a su vista
+  const botones = d3.select("#selector").selectAll("button").data(claves).join("button")
+    .attr("type", "button").text(k => DATOS.vistas[k].boton)
+    .on("click", (evento, k) => { if (k !== vistaActual) dibujar(k, true); });
+
+  // Medidas, iguales en todas las vistas: el gráfico no cambia de alto
+  const alto_fila = 24;
+  const margen = { arriba: 40, derecha: 300, abajo: 30, izquierda: 44 };
+  const ancho = 1000;
+  const PASO_BLOQUE = 2.2;                                   // filas por aseguradora en el bloque (nombre + hasta dos renglones de nota)
+  const salieronDe = V => V.series.filter(s => !s.final);    // ya no están en el top 30 al final
+  const maxSalieron = d3.max(claves, k => salieronDe(DATOS.vistas[k]).length);
+  const filasBloque = maxSalieron ? Math.ceil(maxSalieron * PASO_BLOQUE) + 2 : 0;
+  const alto = margen.arriba + alto_fila * (filaFuera - 1 + filasBloque) + margen.abajo;
+
+  const x = d3.scalePoint().domain(todos).range([margen.izquierda, ancho - margen.derecha]).padding(0.05);
+  const y = p => margen.arriba + (Math.min(p, filaFuera) - 1) * alto_fila;
+  const xFinal = x(todos[todos.length - 1]);
+
+  // Color: escala de grises fríos del manual. Más oscuro cuanto mejor el puesto en el último ejercicio.
+  // Las líneas llegan hasta niebla; los nombres, solo hasta acero (niebla no se lee como texto chico).
+  const grisLinea  = d3.scaleLinear().domain([1, TOP]).range(["#1F2326", "#B8BDC2"]).interpolate(d3.interpolateLab);
+  const grisTexto  = d3.scaleLinear().domain([1, TOP]).range(["#1F2326", "#6B7178"]).interpolate(d3.interpolateLab);
+  const colorLinea = s => s.final ? grisLinea(s.final) : "#B8BDC2";
+  const colorTexto = s => s.final ? grisTexto(s.final) : "#6B7178";
+  const fmt = d3.formatLocale({ decimal: ",", thousands: ".", grouping: [3], currency: ["$", ""] }).format(".1f");
+
+  const svg = d3.select("#lienzo").append("svg").attr("viewBox", [0, 0, ancho, alto]);
+
+  // ---- Lo que no cambia entre vistas: se dibuja una sola vez ----
+  // Encabezado de ejercicios (todos)
+  svg.append("g").selectAll("text").data(todos).join("text").attr("class", "encabezado")
+    .attr("x", d => x(d)).attr("y", margen.arriba - 22).attr("text-anchor", "middle").text(corto);
+
+  // Puestos a la izquierda
+  svg.append("g").attr("class", "eje").selectAll("text").data(d3.range(1, TOP + 1)).join("text")
+    .attr("x", margen.izquierda - 22).attr("y", d => y(d)).attr("dy", "0.35em").attr("text-anchor", "end")
+    .text(d => d);
+
+  // Zona «fuera del top 30»
+  svg.append("line").attr("x1", margen.izquierda - 10).attr("x2", ancho - margen.derecha + 10)
+    .attr("y1", y(TOP) + alto_fila).attr("y2", y(TOP) + alto_fila)
+    .attr("stroke", "#B8BDC2").attr("stroke-dasharray", "2,3");
+  svg.append("text").attr("class", "eje").attr("x", margen.izquierda - 22).attr("y", y(filaFuera))
+    .attr("dy", "0.35em").attr("text-anchor", "end").style("font-size", "10px").text("+" + TOP);
+
+  // Aclaración en las columnas que una vista no tiene (sin ART no hay 2019/20)
+  const faltantes = svg.append("g");
+  // Título del bloque de las que salieron
+  const tituloBloque = svg.append("text").attr("class", "encabezado").attr("x", xFinal + 14)
+    .attr("y", y(filaFuera) + alto_fila).attr("dy", "0.35em").text("SALIERON DEL TOP " + TOP);
+  const capa = svg.append("g");                // una «g» por aseguradora
+
+  // ---- Geometría de cada línea ----
+  // Un punto por ejercicio del eje. Donde la aseguradora no tiene dato, el punto no se dibuja,
+  // pero toma la posición del punto con dato más cercano: así, al cambiar de vista,
+  // ese tramo se encoge hasta desaparecer en vez de saltar.
+  function puntos(s) {
+    const puesto = new Map(s.valores.filter(v => v.puesto != null).map(v => [v.ejercicio, v.puesto]));
+    const pts = todos.map(e => ({ def: puesto.has(e), x: x(e), y: puesto.has(e) ? y(puesto.get(e)) : null }));
+    pts.forEach((p, i) => {
+      if (p.def) return;
+      for (let d = 1; d < pts.length; d++) {
+        const cerca = [pts[i - d], pts[i + d]].find(q => q && q.def);
+        if (cerca) { p.x = cerca.x; p.y = cerca.y; return; }
+      }
+      p.y = y(filaFuera);
+    });
+    return pts;
+  }
+  const trazar = d3.line().x(p => p.x).y(p => p.y).defined(p => p.def).curve(d3.curveBumpX);
+
+  // Aplica un cambio con deslizamiento (si se anima) o de golpe (el primer dibujo)
+  let vistaActual = null;
+
+  function dibujar(clave, animar) {
+    vistaActual = clave;
+    const V = DATOS.vistas[clave];
+    const dur = animar ? DURACION : 0;
+    const tr = svg.transition("vista").duration(dur).ease(d3.easeCubicInOut);
+    const T = sel => dur ? sel.transition(tr) : sel;
+
+    botones.classed("activo", k => k === clave).attr("aria-pressed", k => k === clave);
+    bajadas.classed("oculta", k => k !== clave).attr("aria-hidden", k => k !== clave ? "true" : null);
+    notas.classed("oculta", k => k !== clave).attr("aria-hidden", k => k !== clave ? "true" : null);
+
+    // Columnas que esta vista no tiene: aclaración
+    faltantes.selectAll("text").data(todos.filter(e => !V.ejercicios.includes(e)).flatMap(e =>
+        [{ e, k: 0, t: "sin datos" }, { e, k: 1, t: "en esta vista" }]), d => d.e + d.k)
+      // Arranca en la columna y va hacia la derecha, para no pegarse a los números de los puestos
+      .join(ent => ent.append("text").attr("class", "nota-linea").attr("text-anchor", "start").style("opacity", 0),
+            act => act, sal => T(sal).style("opacity", 0).remove())
+      .attr("x", d => x(d.e) - 4).attr("y", d => y(1) + 14 * d.k).attr("dy", "0.35em").text(d => d.t)
+      .call(sel => T(sel).style("opacity", 1));
+    T(tituloBloque).style("opacity", salieronDe(V).length ? 1 : 0);
+
+    // Las series de abajo se dibujan primero para que las primeras queden arriba
+    const series = V.series.slice().sort((a, b) => (b.final || 99) - (a.final || 99));
+    const salieron = salieronDe(V);
+
+    const g = capa.selectAll("g.serie").data(series, s => s.cia_id)
+      .join(
+        ent => {
+          const n = ent.append("g").attr("class", "serie").style("opacity", 0);
+          n.append("path").attr("class", "zona");
+          n.append("path").attr("class", "trazo");
+          n.append("g").attr("class", "puntos").selectAll("circle").data(todos).join("circle").attr("stroke-width", 1);
+          n.append("g").attr("class", "etiqueta");
+          n.append("g").attr("class", "marca");
+          n.append("g").attr("class", "porcentajes");
+          // Interacción: al pasar el mouse, la aseguradora se destaca (petróleo y negrita) y muestra sus porcentajes.
+          // Sin cuadro emergente.
+          n.on("mouseenter", function (evento, s) {
+              capa.selectAll("g.serie").classed("destacada", d => d === s);   // siempre una sola destacada
+              d3.select(this).raise();
+            })
+            .on("mouseleave", () => capa.selectAll("g.serie").classed("destacada", false));
+          return n;
+        },
+        act => act,
+        sal => sal.call(s => s.style("pointer-events", "none").classed("destacada", false))
+                  .call(s => T(s).style("opacity", 0).remove())
+      )
+      .order();
+    capa.selectAll("g.serie").classed("destacada", false);
+    T(g).style("opacity", 1);
+
+    g.each(function (s) {
+      const nodo = this, sel = d3.select(this);
+      const nuevos = puntos(s);
+      const viejos = nodo.__pts || nuevos;     // una serie que aparece arranca ya en su lugar
+      const color = colorLinea(s);
+
+      // Línea y puntos: se deslizan del lugar de antes al de ahora
+      const ponerForma = pts => {
+        nodo.__pts = pts;
+        const d = trazar(pts);
+        sel.select("path.zona").attr("d", d);
+        sel.select("path.trazo").attr("d", d);
+        sel.select("g.puntos").selectAll("circle").attr("cx", (c, i) => pts[i].x).attr("cy", (c, i) => pts[i].y);
+      };
+      const intermedio = t => nuevos.map((q, i) => ({
+        def: viejos[i].def || q.def,
+        x: viejos[i].x + (q.x - viejos[i].x) * t,
+        y: (viejos[i].y ?? q.y) + (q.y - (viejos[i].y ?? q.y)) * t,
+      }));
+      if (dur) {
+        sel.transition(tr).tween("forma", () => t => ponerForma(t >= 1 ? nuevos : intermedio(t)));
+      } else {
+        ponerForma(nuevos);
+      }
+      T(sel.select("path.trazo")).attr("stroke", color);
+      const puestoEn = new Map(s.valores.filter(v => v.puesto != null).map(v => [v.ejercicio, v.puesto]));
+      T(sel.select("g.puntos").selectAll("circle")
+          .attr("r", e => puestoEn.get(e) > TOP ? 1.6 : 2.4))
+        .attr("fill", e => puestoEn.get(e) > TOP ? "#FFFFFF" : color)
+        .attr("stroke", color)
+        .style("opacity", e => puestoEn.has(e) ? 1 : 0);
+
+      // Nombre a la derecha: el puesto final, o en el bloque de las que salieron.
+      // El texto se arma de nuevo y el grupo se desliza de su altura anterior a la nueva.
+      const etiqueta = sel.select("g.etiqueta");
+      etiqueta.selectAll("*").remove();
+      let yEtiqueta;
+      if (s.final) {
+        yEtiqueta = y(s.final);
+        etiqueta.append("text").attr("class", "nombre").attr("text-anchor", "end")      // puesto, alineado a la derecha
+          .attr("x", xFinal + 32).attr("dy", "0.35em").attr("fill", colorTexto(s)).text(s.final);
+        const conAjuste = s.valores.some(v => v.ajuste);       // ejercicio a diciembre: lleva asterisco
+        etiqueta.append("text").attr("class", "nombre")
+          .attr("x", xFinal + 42).attr("dy", "0.35em").attr("fill", colorTexto(s))
+          .text(s.nombre + (conAjuste ? " *" : ""))
+          .each(function () {
+            // Aclaración fija, al costado del nombre
+            if (!s.nota) return;
+            const largo = this.getComputedTextLength();
+            etiqueta.append("text").attr("class", "nota-linea")
+              .attr("x", xFinal + 42 + largo + 8).attr("dy", "0.35em").text(s.nota);
+          });
+      } else {
+        // Las que salieron: un bloque aparte, debajo de la lista
+        yEtiqueta = y(filaFuera) + alto_fila * (2 + salieron.indexOf(s) * PASO_BLOQUE);
+        etiqueta.append("text").attr("class", "nombre").attr("text-anchor", "end").attr("x", xFinal + 32)
+          .attr("dy", "0.35em").attr("fill", "#6B7178").text("×");
+        etiqueta.append("text").attr("class", "nombre").attr("x", xFinal + 42)
+          .attr("dy", "0.35em").attr("fill", "#6B7178").text(s.nombre);
+        // Por qué salió. Si su último dato ya estaba debajo del puesto TOP, primero quedó fuera del ranking
+        // (se dice desde qué ejercicio) y el evento (baja, fusión) vino después. Si no, salió por el evento.
+        const ultimo = s.valores.filter(v => v.puesto != null).pop();
+        const dentro = s.valores.filter(v => v.puesto != null && v.puesto <= TOP);
+        const yaFuera = ultimo.puesto > TOP;
+        const desde = yaFuera ? s.valores[s.valores.indexOf(dentro[dentro.length - 1]) + 1].ejercicio : null;
+        // Hasta dos renglones, para que no se corten a la derecha
+        const renglones = yaFuera
+          ? ["fuera del top " + TOP + " desde " + corto(desde)].concat(s.nota ? ["después, " + s.nota] : [])
+          : [s.nota || ""];
+        renglones.forEach((r, k) => etiqueta.append("text").attr("class", "nota-linea").attr("x", xFinal + 42)
+          .attr("y", 13 * (k + 1)).attr("dy", "0.35em").text(r));
+      }
+      // Si es la primera vez, el nombre empieza en su lugar; si no, sale desde donde está ahora
+      // (aunque el deslizamiento anterior no haya terminado)
+      if (!etiqueta.attr("transform")) etiqueta.attr("transform", `translate(0,${yEtiqueta})`);
+      T(etiqueta).attr("transform", `translate(0,${yEtiqueta})`);
+
+      // Las que salieron: una cruz donde termina su línea. Aparece cuando la línea ya llegó.
+      const marca = sel.select("g.marca");
+      marca.selectAll("*").remove();
+      if (!s.final) {
+        const ultimo = s.valores.filter(v => v.puesto != null).pop();
+        marca.append("text").attr("x", x(ultimo.ejercicio) + 6).attr("y", y(ultimo.puesto))
+          .attr("dy", "0.35em").attr("fill", "#6B7178").style("font-size", "11px").text("×")
+          .style("opacity", dur ? 0 : 1)
+          .call(t => { if (dur) t.transition(tr).transition().duration(200).style("opacity", 1); });
+      }
+
+      // Porcentajes de cada año, escritos sobre cada punto. Se ven solo en la aseguradora destacada.
+      sel.select("g.porcentajes").selectAll("text.pct").data(s.valores.filter(v => v.puesto != null)).join("text")
+        .attr("class", "pct").attr("x", v => x(v.ejercicio)).attr("y", v => y(v.puesto) - 9)
+        .attr("text-anchor", "middle").text(v => fmt(v.participacion) + " %");
+    });
+
+    avisarAlto();
+  }   // fin de dibujar
+
+  dibujar(DATOS.vista_inicial, false);
+
+// Si el gráfico está dentro de la página del informe, le avisa su alto para que el recuadro se ajuste.
+// Se mide el contenido (body), no la ventana: así el recuadro también puede achicarse.
+function avisarAlto() {
+  if (window.parent !== window) {
+    window.parent.postMessage({ altoGrafico: Math.ceil(document.body.getBoundingClientRect().height) }, "*");
+  }
+}
+window.addEventListener("resize", avisarAlto);
+});
+</script>
+</body>
+</html>

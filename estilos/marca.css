@@ -1,0 +1,166 @@
+/* Hoja de estilo de la página.
+   Colores, letra y tamaños: Manual de marca Moreno v2 (actualizado el 2026-12-13).
+   Forma: FlowingData. Pensada primero para el celular.
+   Petróleo en bloques (opción B, elegida por el usuario el 2026-12-13, intent p04). */
+
+:root {
+  --carbon:   #1F2326;  /* títulos, lo más importante */
+  --grafito:  #3A3F44;  /* texto secundario, bajadas; texto chico sobre perla */
+  --acero:    #6B7178;  /* etiquetas, notas, línea legal (texto chico, solo sobre blanco) */
+  --niebla:   #B8BDC2;  /* líneas y separadores (nunca texto chico) */
+  --perla:    #F2F3F4;  /* fondos de recuadros */
+  --blanco:   #FFFFFF;  /* fondo */
+  --petroleo: #3E6B73;  /* acento: bloques con letra blanca, links, franjas (techo: 10 % de la página) */
+  --petroleo-claro: #6A9AA4;  /* solo el anillo del circulito sobre la banda petróleo; nunca texto */
+
+  --resguardo: 24px;    /* área de resguardo del logo: como mínimo el alto de la O: 21,05 px con el logo v2 de 22 px (verificador p04) */
+  --ancho-texto: 680px;
+  --ancho-pagina: 1100px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--blanco);
+  color: var(--carbon);
+  font-family: Montserrat, Arial, sans-serif;
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+a { color: var(--petroleo); text-decoration: none; }
+::selection { background: var(--petroleo); color: var(--blanco); }
+a:hover { text-decoration: underline; }
+
+.contenedor { max-width: var(--ancho-pagina); margin: 0 auto; padding: 0 var(--resguardo); }  /* también en el celular: el logo queda a 24 px del borde */
+
+/* Encabezado */
+.encabezado { border-top: 4px solid var(--petroleo); border-bottom: 1px solid var(--niebla); }
+.encabezado .contenedor {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--resguardo); padding-top: var(--resguardo); padding-bottom: var(--resguardo); flex-wrap: wrap;
+}
+.logo { display: flex; align-items: baseline; gap: var(--resguardo); color: var(--carbon); }
+.logo:hover { text-decoration: none; }
+/* El logo va dentro de la página: son trazos, no depende de la letra. */
+.logo svg { height: 22px; width: 168px; display: block; }  /* proporción del viewBox: 566,7 × 74 */
+.logo .sitio { font-size: 12px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; color: var(--acero); }
+.menu { display: flex; gap: 20px; }
+.menu a { color: var(--grafito); font-size: 14px; font-weight: 500; }
+.menu a.activo { color: var(--petroleo); font-weight: 600; border-bottom: 2px solid var(--petroleo); padding-bottom: 2px; }
+.menu a:hover { color: var(--petroleo); text-decoration: none; }
+
+main { padding: 32px 0 56px; }
+
+/* Etiquetas: fecha, tema */
+.etiqueta {
+  font-size: 12px; font-weight: 500; letter-spacing: 0.2em;
+  text-transform: uppercase; color: var(--acero);
+}
+.etiqueta.tema { color: var(--petroleo); }
+/* En la nota, el tema va como etiqueta petróleo con letra blanca. */
+.etiqueta .tema { background: var(--petroleo); color: var(--blanco); padding: 2px 8px; border-radius: 3px; }
+
+/* Títulos */
+h1 { font-weight: 300; font-size: 34px; line-height: 1.15; letter-spacing: -0.5px; margin: 6px 0 12px; }
+h2 { font-weight: 600; font-size: 24px; line-height: 1.3; margin: 0 0 16px; }
+/* Título de sección: banda petróleo con letra blanca. */
+.titulo-seccion {
+  font-size: 24px; font-weight: 600; line-height: 1.3;
+  color: var(--blanco); background: var(--petroleo);
+  padding: 8px 12px; border-radius: 3px; margin: 40px 0 20px;
+}
+.titulo-seccion::before { content: ""; width: 16px; height: 16px; margin-right: 10px; vertical-align: -1px; }
+
+/* Texto de una nota */
+.texto { max-width: var(--ancho-texto); }
+.texto p { margin: 0 0 18px; }
+.firma { color: var(--grafito); font-size: 14px; margin: 0 0 20px; }
+.bajada-sitio { color: var(--grafito); max-width: var(--ancho-texto); margin: 0 0 8px; }
+
+/* Gráfico: más ancho que el texto, como en FlowingData */
+.figura { margin: 28px 0 32px; }
+/* Alto inicial; un script lo ajusta al alto real del gráfico cuando carga. */
+.figura iframe { width: 100%; height: 900px; border: 0; display: block; }
+
+/* En el celular el gráfico queda chico: este link lo abre solo, para hacer zoom. */
+.abrir-grafico { font-size: 12px; margin: 6px 0 0; }
+@media (min-width: 720px) { .abrir-grafico { display: none; } }
+
+.prueba {
+  display: inline-block; background: var(--blanco); color: var(--petroleo); border: 1px solid var(--petroleo);
+  font-size: 12px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase;
+  padding: 2px 8px; border-radius: 3px; margin-bottom: 8px;
+}
+
+.descarga {
+  display: inline-block; font-size: 14px; font-weight: 500;
+  background: var(--petroleo); color: var(--blanco);
+  border-radius: 3px; padding: 8px 14px; margin: 4px 0 24px;
+}
+.descarga:hover { background: var(--grafito); text-decoration: none; }
+
+.notas { font-size: 12px; line-height: 1.5; color: var(--acero); max-width: var(--ancho-texto);
+         border-left: 3px solid var(--petroleo); padding: 4px 0 4px 14px; }
+.notas p { margin: 0 0 8px; }
+
+/* Portada: el último informe grande. La fecha y el tema, en un panel petróleo. */
+.destacado { display: grid; gap: 16px 32px; }
+.destacado .meta { background: var(--petroleo); color: var(--blanco); padding: 16px; border-radius: 4px; align-self: start; }
+.destacado .meta .etiqueta, .destacado .meta .etiqueta.tema { color: var(--blanco); }
+.destacado .meta .etiqueta + .etiqueta { margin-top: 8px; }  /* separa la fecha del tema */
+.destacado h1 a { color: var(--carbon); }
+.destacado h1 a:hover { color: var(--petroleo); text-decoration: none; }
+.leer { font-weight: 500; }
+
+/* Tarjetas de la lista de informes: fondo perla y franja petróleo arriba */
+.tarjetas { display: grid; gap: 24px; grid-template-columns: 1fr; }
+.tarjeta { background: var(--perla); border-top: 4px solid var(--petroleo); padding: 14px 16px 18px; }
+.tarjeta .etiqueta { color: var(--grafito); }  /* sobre perla, el acero no llega al contraste de texto chico */
+.tarjeta .miniatura { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: left top;
+                      border: 1px solid var(--niebla); background: var(--blanco); margin-bottom: 10px; }
+.tarjeta h3 { font-weight: 600; font-size: 17px; line-height: 1.35; margin: 4px 0 6px; }
+.tarjeta h3 a { color: var(--carbon); }
+.tarjeta h3 a:hover { color: var(--petroleo); text-decoration: none; }
+.tarjeta p { color: var(--grafito); font-size: 14px; margin: 0; }
+
+/* Sobre mí */
+.sobre-mi .texto p:first-of-type { font-size: 18px; }   /* first-of-type: la foto va antes del primer párrafo */
+/* La foto del usuario (p04, paso 6): en un círculo con borde petróleo, a la derecha del texto.
+   En el celular va arriba, más chica. */
+.sobre-mi .foto { float: right; width: 168px; height: 168px; margin: 6px 0 16px 32px; border-radius: 50%;
+                  object-fit: cover; object-position: 50% 30%; border: 3px solid var(--petroleo); }
+@media (max-width: 600px) {
+  .sobre-mi .foto { float: none; display: block; width: 136px; height: 136px; margin: 0 0 20px; }
+}
+
+/* Pie: blanco, con la línea legal en acero (manual: el acero va sobre blanco) */
+.pie { border-top: 3px solid var(--petroleo); background: var(--blanco); }
+.pie .contenedor > p:first-child::before { content: ""; width: 10px; height: 10px; margin-right: 8px; vertical-align: -1px; }
+.pie .contenedor { padding-top: 20px; padding-bottom: 28px; font-size: 12px; color: var(--acero); }
+.pie p { margin: 0 0 6px; }
+.pie .sin-corte { white-space: nowrap; }
+
+/* Pantallas más anchas */
+@media (min-width: 720px) {
+  h1 { font-size: 44px; }
+  .tarjetas { grid-template-columns: repeat(3, 1fr); }
+  .destacado { grid-template-columns: 200px 1fr; }
+}
+
+/* El circulito del logo: la O en gris con su arco petróleo abajo a la derecha
+   (en el logo el arco va de 135° a 185°, contando desde arriba en el sentido del reloj).
+   Se usa solo chico: en los títulos de sección y en el pie. */
+.titulo-seccion::before,
+.pie .contenedor > p:first-child::before {
+  --grosor: 2px;
+  display: inline-block; border-radius: 50%;
+  background: conic-gradient(from 135deg, var(--petroleo) 0deg 50deg, var(--niebla) 50deg 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--grosor) - 0.5px), #000 calc(100% - var(--grosor)));
+          mask: radial-gradient(farthest-side, transparent calc(100% - var(--grosor) - 0.5px), #000 calc(100% - var(--grosor)));
+}
+/* Sobre la banda petróleo, el arco va en blanco y el resto en petróleo claro. */
+.titulo-seccion::before { background: conic-gradient(from 135deg, var(--blanco) 0deg 50deg, var(--petroleo-claro) 50deg 360deg); }
