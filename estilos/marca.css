@@ -1,29 +1,64 @@
 /* Hoja de estilo de la página.
-   Colores, letra y tamaños: Manual de marca Moreno v2 (actualizado el 2026-12-13).
+   Colores, letra y tamaños: Manual de marca Moreno Broker de Seguros v3 (diciembre de 2026; intent p05).
    Forma: FlowingData. Pensada primero para el celular.
-   Petróleo en bloques (opción B, elegida por el usuario el 2026-12-13, intent p04). */
+   Petróleo en bloques (opción B, elegida por el usuario el 2026-12-13, intent p04).
+   Tema claro u oscuro según el sistema de quien mira (pedido del usuario, 2026-12-20, intent p05). */
 
 :root {
-  --carbon:   #1F2326;  /* títulos, lo más importante */
-  --grafito:  #3A3F44;  /* texto secundario, bajadas; texto chico sobre perla */
-  --acero:    #6B7178;  /* etiquetas, notas, línea legal (texto chico, solo sobre blanco) */
-  --niebla:   #B8BDC2;  /* líneas y separadores (nunca texto chico) */
-  --perla:    #F2F3F4;  /* fondos de recuadros */
-  --blanco:   #FFFFFF;  /* fondo */
-  --petroleo: #3E6B73;  /* acento: bloques con letra blanca, links, franjas (techo: 10 % de la página) */
-  --petroleo-claro: #6A9AA4;  /* solo el anillo del circulito sobre la banda petróleo; nunca texto */
+  color-scheme: light dark;
+  /* Paleta del manual v3 */
+  --carbon:   #1F2326;
+  --grafito:  #3A3F44;
+  --acero:    #6B7178;
+  --niebla:   #B8BDC2;
+  --perla:    #F2F3F4;
+  --blanco:   #FFFFFF;
+  --petroleo: #3E6B73;        /* el más oscuro del manual: bloques con letra blanca, franjas (techo: 10 % de la página) */
+  --petroleo-claro: #6A9AA4;  /* acento sobre fondo oscuro (manual v3) */
+  --gris-logo: #40403E;       /* solo el logo */
 
-  --resguardo: 24px;    /* área de resguardo del logo: como mínimo el alto de la O: 21,05 px con el logo v2 de 22 px (verificador p04) */
+  /* Colores por función, tema claro */
+  --fondo: var(--blanco);
+  --texto: var(--carbon);          /* títulos, texto */
+  --texto-2: var(--grafito);       /* texto secundario, bajadas, menú */
+  --texto-nota: var(--acero);      /* etiquetas, notas, línea legal (texto chico, solo sobre el fondo) */
+  --linea: var(--niebla);          /* líneas y separadores */
+  --recuadro: var(--perla);        /* fondo de las tarjetas */
+  --texto-recuadro: var(--grafito);/* texto chico sobre el recuadro */
+  --acento: var(--petroleo);       /* links, menú activo, bordes de acento */
+  --bloque: var(--petroleo);       /* bloques con letra blanca */
+  --logo-tinta: var(--gris-logo);
+  --logo-separador: var(--niebla);
+
+  --resguardo: 24px;    /* aire alrededor del logo: el manual v3 pide la mitad del lado del isotipo (12,9 px con el logo de 36 px) */
   --ancho-texto: 680px;
   --ancho-pagina: 1100px;
+}
+
+/* Tema oscuro: fondo carbón, letras perla, logo invertido en perla con el separador en acero (logo oscuro del manual)
+   y acentos en petróleo claro («acento sobre fondos oscuros»; el manual pide no usar petróleo sobre carbón).
+   Los bloques con letra blanca siguen en petróleo. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: var(--carbon);
+    --texto: var(--perla);
+    --texto-2: var(--niebla);
+    --texto-nota: var(--niebla);     /* el acero sobre carbón no llega al contraste de texto chico */
+    --linea: var(--acero);           /* «separador oscuro» del manual */
+    --recuadro: var(--grafito);
+    --texto-recuadro: var(--niebla);
+    --acento: var(--petroleo-claro);
+    --logo-tinta: var(--perla);
+    --logo-separador: var(--acero);
+  }
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: var(--blanco);
-  color: var(--carbon);
+  background: var(--fondo);
+  color: var(--texto);
   font-family: Montserrat, Arial, sans-serif;
   font-weight: 400;
   font-size: 16px;
@@ -31,38 +66,42 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-a { color: var(--petroleo); text-decoration: none; }
+a { color: var(--acento); text-decoration: none; }
 ::selection { background: var(--petroleo); color: var(--blanco); }
 a:hover { text-decoration: underline; }
 
 .contenedor { max-width: var(--ancho-pagina); margin: 0 auto; padding: 0 var(--resguardo); }  /* también en el celular: el logo queda a 24 px del borde */
 
 /* Encabezado */
-.encabezado { border-top: 4px solid var(--petroleo); border-bottom: 1px solid var(--niebla); }
+.encabezado { border-top: 4px solid var(--bloque); border-bottom: 1px solid var(--linea); }
 .encabezado .contenedor {
   display: flex; align-items: center; justify-content: space-between;
   gap: var(--resguardo); padding-top: var(--resguardo); padding-bottom: var(--resguardo); flex-wrap: wrap;
 }
-.logo { display: flex; align-items: baseline; gap: var(--resguardo); color: var(--carbon); }
+.logo { display: flex; align-items: center; gap: var(--resguardo); color: var(--texto); }
 .logo:hover { text-decoration: none; }
-/* El logo va dentro de la página: son trazos, no depende de la letra. */
-.logo svg { height: 22px; width: 168px; display: block; }  /* proporción del viewBox: 566,7 × 74 */
-.logo .sitio { font-size: 12px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; color: var(--acero); }
+/* El logo v3 sin bajada va dentro de la página, en trazos: no depende de la letra.
+   36 px de alto dan 157 px de ancho (el manual pide 150 como mínimo) y un isotipo de 25,7 px (mínimo 24). */
+.logo svg { height: 36px; width: 157px; display: block; }  /* proporción del viewBox: 1220 × 280 */
+/* El color del logo sale del tema: gris logo y separador niebla en claro; perla y acero en oscuro. */
+.logo svg path { fill: var(--logo-tinta); }
+.logo svg line { stroke: var(--logo-separador); }
+.logo .sitio { font-size: 12px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; color: var(--texto-nota); }
 .menu { display: flex; gap: 20px; }
-.menu a { color: var(--grafito); font-size: 14px; font-weight: 500; }
-.menu a.activo { color: var(--petroleo); font-weight: 600; border-bottom: 2px solid var(--petroleo); padding-bottom: 2px; }
-.menu a:hover { color: var(--petroleo); text-decoration: none; }
+.menu a { color: var(--texto-2); font-size: 14px; font-weight: 500; }
+.menu a.activo { color: var(--acento); font-weight: 600; border-bottom: 2px solid var(--acento); padding-bottom: 2px; }
+.menu a:hover { color: var(--acento); text-decoration: none; }
 
 main { padding: 32px 0 56px; }
 
 /* Etiquetas: fecha, tema */
 .etiqueta {
   font-size: 12px; font-weight: 500; letter-spacing: 0.2em;
-  text-transform: uppercase; color: var(--acero);
+  text-transform: uppercase; color: var(--texto-nota);
 }
-.etiqueta.tema { color: var(--petroleo); }
+.etiqueta.tema { color: var(--acento); }
 /* En la nota, el tema va como etiqueta petróleo con letra blanca. */
-.etiqueta .tema { background: var(--petroleo); color: var(--blanco); padding: 2px 8px; border-radius: 3px; }
+.etiqueta .tema { background: var(--bloque); color: var(--blanco); padding: 2px 8px; border-radius: 3px; }
 
 /* Títulos */
 h1 { font-weight: 300; font-size: 34px; line-height: 1.15; letter-spacing: -0.5px; margin: 6px 0 12px; }
@@ -70,16 +109,15 @@ h2 { font-weight: 600; font-size: 24px; line-height: 1.3; margin: 0 0 16px; }
 /* Título de sección: banda petróleo con letra blanca. */
 .titulo-seccion {
   font-size: 24px; font-weight: 600; line-height: 1.3;
-  color: var(--blanco); background: var(--petroleo);
+  color: var(--blanco); background: var(--bloque);
   padding: 8px 12px; border-radius: 3px; margin: 40px 0 20px;
 }
-.titulo-seccion::before { content: ""; width: 16px; height: 16px; margin-right: 10px; vertical-align: -1px; }
 
 /* Texto de una nota */
 .texto { max-width: var(--ancho-texto); }
 .texto p { margin: 0 0 18px; }
-.firma { color: var(--grafito); font-size: 14px; margin: 0 0 20px; }
-.bajada-sitio { color: var(--grafito); max-width: var(--ancho-texto); margin: 0 0 8px; }
+.firma { color: var(--texto-2); font-size: 14px; margin: 0 0 20px; }
+.bajada-sitio { color: var(--texto-2); max-width: var(--ancho-texto); margin: 0 0 8px; }
 
 /* Gráfico: más ancho que el texto, como en FlowingData */
 .figura { margin: 28px 0 32px; }
@@ -91,56 +129,55 @@ h2 { font-weight: 600; font-size: 24px; line-height: 1.3; margin: 0 0 16px; }
 @media (min-width: 720px) { .abrir-grafico { display: none; } }
 
 .prueba {
-  display: inline-block; background: var(--blanco); color: var(--petroleo); border: 1px solid var(--petroleo);
+  display: inline-block; background: var(--fondo); color: var(--acento); border: 1px solid var(--acento);
   font-size: 12px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase;
   padding: 2px 8px; border-radius: 3px; margin-bottom: 8px;
 }
 
 .descarga {
   display: inline-block; font-size: 14px; font-weight: 500;
-  background: var(--petroleo); color: var(--blanco);
+  background: var(--bloque); color: var(--blanco);
   border-radius: 3px; padding: 8px 14px; margin: 4px 0 24px;
 }
 .descarga:hover { background: var(--grafito); text-decoration: none; }
 
-.notas { font-size: 12px; line-height: 1.5; color: var(--acero); max-width: var(--ancho-texto);
-         border-left: 3px solid var(--petroleo); padding: 4px 0 4px 14px; }
+.notas { font-size: 12px; line-height: 1.5; color: var(--texto-nota); max-width: var(--ancho-texto);
+         border-left: 3px solid var(--acento); padding: 4px 0 4px 14px; }
 .notas p { margin: 0 0 8px; }
 
 /* Portada: el último informe grande. La fecha y el tema, en un panel petróleo. */
 .destacado { display: grid; gap: 16px 32px; }
-.destacado .meta { background: var(--petroleo); color: var(--blanco); padding: 16px; border-radius: 4px; align-self: start; }
+.destacado .meta { background: var(--bloque); color: var(--blanco); padding: 16px; border-radius: 4px; align-self: start; }
 .destacado .meta .etiqueta, .destacado .meta .etiqueta.tema { color: var(--blanco); }
 .destacado .meta .etiqueta + .etiqueta { margin-top: 8px; }  /* separa la fecha del tema */
-.destacado h1 a { color: var(--carbon); }
-.destacado h1 a:hover { color: var(--petroleo); text-decoration: none; }
+.destacado h1 a { color: var(--texto); }
+.destacado h1 a:hover { color: var(--acento); text-decoration: none; }
 .leer { font-weight: 500; }
 
 /* Tarjetas de la lista de informes: fondo perla y franja petróleo arriba */
 .tarjetas { display: grid; gap: 24px; grid-template-columns: 1fr; }
-.tarjeta { background: var(--perla); border-top: 4px solid var(--petroleo); padding: 14px 16px 18px; }
-.tarjeta .etiqueta { color: var(--grafito); }  /* sobre perla, el acero no llega al contraste de texto chico */
+.tarjeta { background: var(--recuadro); border-top: 4px solid var(--bloque); padding: 14px 16px 18px; }
+.tarjeta .etiqueta { color: var(--texto-recuadro); }  /* sobre el recuadro, el acero no llega al contraste de texto chico */
 .tarjeta .miniatura { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: left top;
-                      border: 1px solid var(--niebla); background: var(--blanco); margin-bottom: 10px; }
+                      border: 1px solid var(--linea); background: var(--blanco); margin-bottom: 10px; }
 .tarjeta h3 { font-weight: 600; font-size: 17px; line-height: 1.35; margin: 4px 0 6px; }
-.tarjeta h3 a { color: var(--carbon); }
-.tarjeta h3 a:hover { color: var(--petroleo); text-decoration: none; }
-.tarjeta p { color: var(--grafito); font-size: 14px; margin: 0; }
+.tarjeta h3 a { color: var(--texto); }
+.tarjeta h3 a:hover { color: var(--acento); text-decoration: none; }
+.tarjeta p { color: var(--texto-recuadro); font-size: 14px; margin: 0; }
 
 /* Sobre mí */
 .sobre-mi .texto p:first-of-type { font-size: 18px; }   /* first-of-type: la foto va antes del primer párrafo */
 /* La foto del usuario (p04, paso 6): en un círculo con borde petróleo, a la derecha del texto.
    En el celular va arriba, más chica. */
 .sobre-mi .foto { float: right; width: 168px; height: 168px; margin: 6px 0 16px 32px; border-radius: 50%;
-                  object-fit: cover; object-position: 50% 30%; border: 3px solid var(--petroleo); }
+                  object-fit: cover; object-position: 50% 30%; border: 3px solid var(--acento); }
 @media (max-width: 600px) {
   .sobre-mi .foto { float: none; display: block; width: 136px; height: 136px; margin: 0 0 20px; }
 }
 
-/* Pie: blanco, con la línea legal en acero (manual: el acero va sobre blanco) */
-.pie { border-top: 3px solid var(--petroleo); background: var(--blanco); }
-.pie .contenedor > p:first-child::before { content: ""; width: 10px; height: 10px; margin-right: 8px; vertical-align: -1px; }
-.pie .contenedor { padding-top: 20px; padding-bottom: 28px; font-size: 12px; color: var(--acero); }
+/* Pie: del color del fondo, con la línea legal en el color de las notas (acero en claro, niebla en oscuro) */
+.pie { border-top: 3px solid var(--bloque); background: var(--fondo); }
+.pie .contenedor { padding-top: 20px; padding-bottom: 28px; font-size: 12px; color: var(--texto-nota); }
 .pie p { margin: 0 0 6px; }
 .pie .sin-corte { white-space: nowrap; }
 
@@ -151,16 +188,4 @@ h2 { font-weight: 600; font-size: 24px; line-height: 1.3; margin: 0 0 16px; }
   .destacado { grid-template-columns: 200px 1fr; }
 }
 
-/* El circulito del logo: la O en gris con su arco petróleo abajo a la derecha
-   (en el logo el arco va de 135° a 185°, contando desde arriba en el sentido del reloj).
-   Se usa solo chico: en los títulos de sección y en el pie. */
-.titulo-seccion::before,
-.pie .contenedor > p:first-child::before {
-  --grosor: 2px;
-  display: inline-block; border-radius: 50%;
-  background: conic-gradient(from 135deg, var(--petroleo) 0deg 50deg, var(--niebla) 50deg 360deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--grosor) - 0.5px), #000 calc(100% - var(--grosor)));
-          mask: radial-gradient(farthest-side, transparent calc(100% - var(--grosor) - 0.5px), #000 calc(100% - var(--grosor)));
-}
-/* Sobre la banda petróleo, el arco va en blanco y el resto en petróleo claro. */
-.titulo-seccion::before { background: conic-gradient(from 135deg, var(--blanco) 0deg 50deg, var(--petroleo-claro) 50deg 360deg); }
+/* Sin circulitos en los títulos de sección ni en el pie: eran la O del logo v2 (p05, usuario 2026-12-20). */
