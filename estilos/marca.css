@@ -159,7 +159,8 @@ h2 { font-weight: 600; font-size: 24px; line-height: 1.3; margin: 0 0 16px; }
 .tarjeta { background: var(--recuadro); border-top: 4px solid var(--bloque); padding: 14px 16px 18px; }
 .tarjeta .etiqueta { color: var(--texto-recuadro); }  /* sobre el recuadro, el acero no llega al contraste de texto chico */
 .tarjeta .miniatura { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: left top;
-                      border: 1px solid var(--linea); background: var(--blanco); margin-bottom: 10px; }
+                      border: 1px solid var(--linea); background: var(--fondo); margin-bottom: 10px; }
+.tarjeta picture { display: block; }
 .tarjeta h3 { font-weight: 600; font-size: 17px; line-height: 1.35; margin: 4px 0 6px; }
 .tarjeta h3 a { color: var(--texto); }
 .tarjeta h3 a:hover { color: var(--acento); text-decoration: none; }
